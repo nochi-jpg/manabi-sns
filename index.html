@@ -153,11 +153,21 @@ button{font-family:inherit;color:#1A1A1A;-webkit-tap-highlight-color:transparent
 .sp .cl{margin-top:0;align-self:end;height:48px}
 .sp .tag{font-size:17px;padding:5px 12px}
 .sp .cd .arr{width:48px;height:48px}
-.pager{display:flex;align-items:center;gap:12px;flex:none}
-.pager span{font-size:18px;font-weight:900;width:64px;text-align:center;white-space:nowrap}
-.pc .pager .ic{width:46px;height:46px}
-.sp .pager{justify-content:center}
-.sp .pager span{font-size:24px;width:90px}
+.pc .main.l2{bottom:16px}
+.sp .main.l2{bottom:28px}
+/* 一覧：縦にスクロール（スワイプ・ホイール・トラックパッド）。バーはことばじてんと同じ見た目 */
+.gwrap{position:relative;flex:1;min-height:0}
+.gscr{position:absolute;top:-10px;bottom:0;left:-10px;right:26px;padding:10px 0 18px 10px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;-ms-overflow-style:none;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.gscr{-webkit-mask-image:linear-gradient(transparent 0,#000 12px,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(transparent 0,#000 12px,#000 calc(100% - 16px),transparent)}
+.gscr::-webkit-scrollbar{display:none}
+.vtrk{position:absolute;top:0;bottom:8px;right:0;width:14px;cursor:pointer}
+.vtrk::before{content:'';position:absolute;left:6px;top:0;bottom:0;width:2px;border-radius:1px;background:#1A1A1A;opacity:.35}
+.vthm{position:absolute;left:3px;top:0;width:8px;border-radius:4px;background:#1A1A1A;cursor:grab;touch-action:none}
+.vthm:active{cursor:grabbing}
+.vtrk.none{display:none}
+.sp .vtrk{width:18px}
+.sp .vtrk::before{left:8px}
+.sp .vthm{left:4px;width:10px;border-radius:5px}
 .empty{padding:60px 0;text-align:center;font-size:22px;font-weight:700;opacity:.7;animation:fade .5s ease}
 
 /* ポップアップ */
@@ -401,21 +411,14 @@ function vList() {
   const list = all.filter(x => (!flt.g || x.g.includes(flt.g)) && (!flt.s || x.s.includes(flt.s)));
   const fbG = flt.g ? `${flt.g}年` : '学年';
   const fbS = flt.s ? flt.s : '教科';
-  // 1ページの枚数：PCは6枚（3×2）、スマホは画面の高さで決める
-  const per = mode === 'pc' ? 6 : Math.max(3, Math.floor((stH - 450) / 170));
-  const pages = Math.max(1, Math.ceil(list.length / per));
-  const pg = cur.pg = Math.min(cur.pg || 0, pages - 1);
-  const pager = pages > 1 ? `<div class="pager"><button class="ic" data-pg="-1" aria-label="まえのページ" ${pg === 0 ? 'disabled' : ''}>${IC.back}</button><span>${pg + 1} / ${pages}</span><button class="ic" data-pg="1" aria-label="つぎのページ" ${pg === pages - 1 ? 'disabled' : ''}>${IC.fwd}</button></div>` : '';
-  const cards = list.slice(pg * per, pg * per + per).map((x, i) => `<button class="cd bounce" data-open="${x.id}" style="--c:${x.c};animation-delay:${(.08 + i * .05).toFixed(2)}s">
+  const cards = list.map((x, i) => `<button class="cd bounce" data-open="${x.id}" style="--c:${x.c};animation-delay:${(.08 + Math.min(i, 8) * .05).toFixed(2)}s">
       <span class="cbar"></span><img class="cth" src="${img(x.id, 1)}" alt="">
       <span class="cn"><span>${x.br || x.name}</span></span>
       <span class="cl"><span class="tag">${x.who || gradeTxt(x.g)}・${subjTxt(x.s)}</span><span class="arr">${ARR}</span></span></button>`).join('');
-  return header() + nav() + `<div class="main">
+  return header() + nav() + `<div class="main l2">
     <div class="mh"><div class="tt"><h2>${G.label}</h2><p>${G.lead}　${list.length} / ${all.length}本</p></div>
-      ${mode === 'pc' ? pager : ''}
       <div class="fbs"><button class="fb bounce${flt.g ? ' on' : ''}" data-f="g">${IC.filt}${fbG}</button><button class="fb bounce${flt.s ? ' on' : ''}" data-f="s">${IC.filt}${fbS}</button></div></div>
-    ${list.length ? `<div class="grid">${cards}</div>` : '<div class="empty">あてはまる アプリが ないよ。<br>学年や教科を かえてみてね。</div>'}
-    ${mode === 'sp' ? pager : ''}
+    ${list.length ? `<div class="gwrap"><div class="gscr" id="gscr"><div class="grid">${cards}</div></div><div class="vtrk" id="vtrk"><div class="vthm" id="vthm"></div></div></div>` : '<div class="empty">あてはまる アプリが ないよ。<br>学年や教科を かえてみてね。</div>'}
   </div>`;
 }
 
@@ -452,6 +455,7 @@ function render() {
   closePop(); closeZoom();
   stage.innerHTML = cur.lv === 1 ? vTitle() : cur.lv === 2 ? vList() : vApp();
   if (cur.lv === 1) setupMarq();
+  if (cur.lv === 2) setupVScroll();
   if (cur.lv === 3) { try { history.replaceState(null, '', '#' + cur.id); } catch (e) {} setupScroll(); }
   else { try { history.replaceState(null, '', location.pathname); } catch (e) {} }
 }
@@ -498,6 +502,36 @@ function setupScroll() {
     e.preventDefault(); thm.setPointerCapture(e.pointerId);
     const sx = e.clientX, sl = tv.scrollLeft, k = scale();
     const mv = ev => { const d = (ev.clientX - sx) / k; tv.scrollLeft = sl + d * (tv.scrollWidth - tv.clientWidth) / (trk.clientWidth - thm.offsetWidth); };
+    const upf = () => { thm.removeEventListener('pointermove', mv); thm.removeEventListener('pointerup', upf); };
+    thm.addEventListener('pointermove', mv); thm.addEventListener('pointerup', upf);
+  });
+}
+
+// 一覧の縦スクロール（自作のバー：つまみドラッグ・レールを押すとそこへ）。もどってきたら前の位置にもどす
+function setupVScroll() {
+  const sc = document.getElementById('gscr'), trk = document.getElementById('vtrk'), thm = document.getElementById('vthm');
+  if (!sc) return;
+  const scale = () => stage.getBoundingClientRect().height / stage.offsetHeight;
+  const sync = () => {
+    const max = sc.scrollHeight - sc.clientHeight;
+    trk.classList.toggle('none', max <= 1);
+    const h = Math.max(48, trk.clientHeight * sc.clientHeight / sc.scrollHeight);
+    thm.style.height = h + 'px';
+    thm.style.top = (max > 0 ? sc.scrollTop / max : 0) * (trk.clientHeight - h) + 'px';
+    cur.sy = sc.scrollTop;
+  };
+  sc.scrollTop = cur.sy || 0;
+  sc.addEventListener('scroll', sync); sync();
+  trk.addEventListener('pointerdown', e => {
+    if (e.target === thm) return;
+    const r = trk.getBoundingClientRect(), k = scale();
+    const p = ((e.clientY - r.top) / k - thm.offsetHeight / 2) / (trk.clientHeight - thm.offsetHeight);
+    sc.scrollTo({ top: Math.max(0, Math.min(1, p)) * (sc.scrollHeight - sc.clientHeight), behavior: 'smooth' });
+  });
+  thm.addEventListener('pointerdown', e => {
+    e.preventDefault(); thm.setPointerCapture(e.pointerId);
+    const sy = e.clientY, st0 = sc.scrollTop, k = scale();
+    const mv = ev => { sc.scrollTop = st0 + (ev.clientY - sy) / k * (sc.scrollHeight - sc.clientHeight) / (trk.clientHeight - thm.offsetHeight); };
     const upf = () => { thm.removeEventListener('pointermove', mv); thm.removeEventListener('pointerup', upf); };
     thm.addEventListener('pointermove', mv); thm.addEventListener('pointerup', upf);
   });
@@ -578,7 +612,7 @@ function openPop(kind) {
     if (b.dataset.v === '__close') return closePop();
     const v = b.dataset.v === '' ? null : (isG ? +b.dataset.v : b.dataset.v);
     if (isG) flt.g = v; else flt.s = v;
-    cur.pg = 0;
+    cur.sy = 0;
     render();
   });
   stage.append(ov);
@@ -615,7 +649,6 @@ stage.addEventListener('click', e => {
   if (t.dataset.open) return go({ lv: 3, kind: IM[t.dataset.open].kind, id: t.dataset.open });
   if (t.dataset.crumb != null) return go(nav.steps[+t.dataset.crumb].st);
   if (t.dataset.f) return openPop(t.dataset.f);
-  if (t.dataset.pg) { cur.pg = (cur.pg || 0) + +t.dataset.pg; return render(); }
   if (t.dataset.sl) return setSlide(+t.dataset.sl, +t.dataset.sl < slide ? 'l' : 'r');
 });
 addEventListener('keydown', e => {
